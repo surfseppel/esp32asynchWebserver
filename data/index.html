@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ESP32 BME280 Sensor Dashboard</title>
+    <link rel="stylesheet" href="style.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🌡️ ESP32 BME280 Sensor Dashboard</h1>
+            <p class="subtitle">Real-time Environmental Monitoring</p>
+        </header>
+
+        <div class="stats-grid">
+            <div class="stat-card temperature">
+                <div class="stat-icon">🌡️</div>
+                <div class="stat-content">
+                    <h3>Temperature</h3>
+                    <div class="stat-value" id="tempValue">--</div>
+                    <div class="stat-unit">°C</div>
+                </div>
+            </div>
+
+            <div class="stat-card humidity">
+                <div class="stat-icon">💧</div>
+                <div class="stat-content">
+                    <h3>Humidity</h3>
+                    <div class="stat-value" id="humValue">--</div>
+                    <div class="stat-unit">%</div>
+                </div>
+            </div>
+
+            <div class="stat-card pressure">
+                <div class="stat-icon">📊</div>
+                <div class="stat-content">
+                    <h3>Pressure</h3>
+                    <div class="stat-value" id="pressValue">--</div>
+                    <div class="stat-unit">hPa</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="charts-container">
+            <div class="chart-wrapper">
+                <h2>Temperature Over Time</h2>
+                <canvas id="tempChart"></canvas>
+            </div>
+
+            <div class="chart-wrapper">
+                <h2>Humidity Over Time</h2>
+                <canvas id="humChart"></canvas>
+            </div>
+
+            <div class="chart-wrapper">
+                <h2>Pressure Over Time</h2>
+                <canvas id="pressChart"></canvas>
+            </div>
+        </div>
+
+        <div class="status-bar">
+            <span id="connectionStatus" class="status-indicator">Connecting...</span>
+            <span id="lastUpdate">Last update: --</span>
+        </div>
+    </div>
+
+    <script>
+        // Detect mobile device
+        const isMobile = window.innerWidth <= 768;
+        
+        // Chart configurations
+        const chartOptions = {
+            responsive: true,
+            maintainAspectRatio: false,
+            animation: {
+                duration: isMobile ? 500 : 750
+            },
+            plugins: {
+                legend: {
+                    display: false
+                },
+                tooltip: {
+                    enabled: true,
+                    backgroundColor: 'rgba(0, 0, 0, 0.8)',
+                    padding: isMobile ? 6 : 10,
+                    titleFont: {
+                        size: isMobile ? 11 : 14
+                    },
+                    bodyFont: {
+                        size: isMobile ? 10 : 12
+                    }
+                }
+            },
+            scales: {
+                x: {
+                    grid: {
+                        color: 'rgba(255, 255, 255, 0.1)'
+                    },
+                    ticks: {
+                        color: '#ffffff',
+                        maxTicksLimit: isMobile ? 5 : 10,
+                        font: {
+                            size: isMobile ? 10 : 12
+                        }
+                    }
+                },
+                y: {
+                    grid: {
+                        color: 'rgba(255, 255, 255, 0.1)'
+                    },
+                    ticks: {
+                        color: '#ffffff',
+                        font: {
+                            size: isMobile ? 10 : 12
+                        }
+                    }
+                }
+            }
+        };
+
+        // Initialize charts
+        const tempCtx = document.getElementById('tempChart').getContext('2d');
+        const tempChart = new Chart(tempCtx, {
+            type: 'line',
+            data: {
+                labels: [],
+                datasets: [{
+                    label: 'Temperature (°C)',
+                    data: [],
+                    borderColor: 'rgb(255, 99, 132)',
+                    backgroundColor: 'rgba(255, 99, 132, 0.1)',
+                    borderWidth: 2,
+                    fill: true,
+                    tension: 0.4
+                }]
+            },
+            options: chartOptions
+        });
+
+        const humCtx = document.getElementById('humChart').getContext('2d');
+        const humChart = new Chart(humCtx, {
+            type: 'line',
+            data: {
+                labels: [],
+                datasets: [{
+                    label: 'Humidity (%)',
+                    data: [],
+                    borderColor: 'rgb(54, 162, 235)',
+                    backgroundColor: 'rgba(54, 162, 235, 0.1)',
+                    borderWidth: 2,
+                    fill: true,
+                    tension: 0.4
+                }]
+            },
+            options: chartOptions
+        });
+
+        const pressCtx = document.getElementById('pressChart').getContext('2d');
+        const pressChart = new Chart(pressCtx, {
+            type: 'line',
+            data: {
+                labels: [],
+                datasets: [{
+                    label: 'Pressure (hPa)',
+                    data: [],
+                    borderColor: 'rgb(75, 192, 192)',
+                    backgroundColor: 'rgba(75, 192, 192, 0.1)',
+                    borderWidth: 2,
+                    fill: true,
+                    tension: 0.4
+                }]
+            },
+            options: chartOptions
+        });
+
+        // Data storage
+        const maxDataPoints = 50;
+        let timeLabels = [];
+
+        // Function to update charts
+        function updateCharts(data) {
+            const now = new Date();
+            const timeStr = now.toLocaleTimeString();
+            
+            // Add new data point
+            timeLabels.push(timeStr);
+            tempChart.data.labels.push(timeStr);
+            tempChart.data.datasets[0].data.push(data.temperature);
+            humChart.data.labels.push(timeStr);
+            humChart.data.datasets[0].data.push(data.humidity);
+            pressChart.data.labels.push(timeStr);
+            pressChart.data.datasets[0].data.push(data.pressure);
+
+            // Limit data points
+            if (timeLabels.length > maxDataPoints) {
+                timeLabels.shift();
+                tempChart.data.labels.shift();
+                tempChart.data.datasets[0].data.shift();
+                humChart.data.labels.shift();
+                humChart.data.datasets[0].data.shift();
+                pressChart.data.labels.shift();
+                pressChart.data.datasets[0].data.shift();
+            }
+
+            // Update charts
+            tempChart.update('none');
+            humChart.update('none');
+            pressChart.update('none');
+        }
+
+        // Function to update display values
+        function updateDisplay(data) {
+            document.getElementById('tempValue').textContent = data.temperature.toFixed(1);
+            document.getElementById('humValue').textContent = data.humidity.toFixed(1);
+            document.getElementById('pressValue').textContent = data.pressure.toFixed(1);
+            
+            const now = new Date();
+            document.getElementById('lastUpdate').textContent = 
+                `Last update: ${now.toLocaleTimeString()}`;
+        }
+
+        // Function to fetch sensor data
+        async function fetchSensorData() {
+            try {
+                const response = await fetch('/api/data');
+                if (!response.ok) {
+                    throw new Error('Network response was not ok');
+                }
+                const data = await response.json();
+                
+                updateDisplay(data);
+                updateCharts(data);
+                
+                document.getElementById('connectionStatus').textContent = '🟢 Connected';
+                document.getElementById('connectionStatus').className = 'status-indicator connected';
+            } catch (error) {
+                console.error('Error fetching data:', error);
+                document.getElementById('connectionStatus').textContent = '🔴 Disconnected';
+                document.getElementById('connectionStatus').className = 'status-indicator disconnected';
+            }
+        }
+
+        // Fetch data every 2 seconds
+        setInterval(fetchSensorData, 2000);
+        
+        // Initial fetch
+        fetchSensorData();
+    </script>
+</body>
+</html>
